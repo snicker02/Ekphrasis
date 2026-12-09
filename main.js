@@ -1,6 +1,5 @@
 // Ekphrasis — app wiring: sources, transport, panel, rendering, exports.
 
-import { initPanelTabs } from './tabs.js';
 import { Analyzer, SCAN_MODES, mapUV, mergeGlobals } from './engine/analysis.js';
 import { resolveKey, NOTE_NAMES, MODES } from './engine/theory.js';
 import { Composer, composeImage, composeSong, VOICES } from './engine/composer.js';
@@ -20,7 +19,7 @@ import { SceneRenderer, cameraAt } from './scene.js';
 import { VideoStepper, resolveDuration } from './engine/videostep.js';
 import { DecodedVideo } from './engine/demux.js';
 
-export const VERSION = '1.7.0';
+export const VERSION = '2.0.0';
 const ROWS = 24;
 const VIDEO_COLS = 16;
 
@@ -866,7 +865,6 @@ $('ver').textContent = 'v' + VERSION;
     e.preventDefault(); applyPending();
   });
 }
-initPanelTabs($('panel'));
 
 function syncTempoControl() {
   const r = panel.ctrls.tempo, val = panel.ctrls['tempo:val'];
@@ -924,6 +922,8 @@ function resize() {
   }
 }
 window.addEventListener('resize', resize);
+// the view and the piano roll change size without a window resize (snicker-kit's docked phone view, its rail)
+if (window.ResizeObserver) { const ro = new ResizeObserver(() => resize()); ro.observe($('stage')); ro.observe($('rollwrap')); }
 
 // Live playhead position (0..1 across the grid) at score time tt, from the sequencer's step history.
 function livePlayheadAt(tt) {
@@ -1029,4 +1029,4 @@ loadDemo();
 requestAnimationFrame(frame);
 
 // Exposed for debugging and headless tests.
-window.ekphrasis = { S, src, composer, applyGenreDefaults, get seq() { return seq; }, get synth() { return synth; }, play, stop, loadDemo, recompose, analyzeImage, currentScore, VERSION };
+window.ekphrasis = { frameCanvas: () => (useGL() ? viewgl : view), S, src, composer, applyGenreDefaults, get seq() { return seq; }, get synth() { return synth; }, play, stop, loadDemo, recompose, analyzeImage, currentScore, VERSION };
