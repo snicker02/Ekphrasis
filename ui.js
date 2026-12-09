@@ -47,11 +47,11 @@ export function buildPanel(root, spec, state, onChange, onButton) {
       case 'sub': host.appendChild(el('div', 'subhead', it.text)); break;
       case 'fxrow': {
         // One effect: [✓] Name ———slider——— 60%   (state at it.key = { on, amt })
-        const w = el('div', 'fxrow');
+        const w = el('div', 'row fxrow');
         const lab = el('label', 'fxname');
         const c = el('input'); c.type = 'checkbox';
         lab.appendChild(c); lab.appendChild(el('span', null, it.label));
-        const r = el('input'); r.type = 'range'; r.min = 0; r.max = 1; r.step = 0.01;
+        const r = el('input'); r.type = 'range'; r.min = 0; r.max = 1; r.step = 0.01; r.dataset.label = it.label + ' amount';
         const val = el('span', 'val');
         c.addEventListener('change', () => { setPath(state, it.key + '.on', c.checked); w.classList.toggle('off', !c.checked); onChange(it.key + '.on'); });
         r.addEventListener('input', () => {
@@ -103,18 +103,18 @@ export function buildPanel(root, spec, state, onChange, onButton) {
       }
       case 'voice': {
         const base = 'voices.' + it.voice;
-        const w = el('div', 'voice');
+        const w = el('div', 'row voice');
         const head = el('label', 'vhead');
         const c = el('input'); c.type = 'checkbox';
         const dot = el('span', 'dot'); dot.style.background = it.color;
         head.appendChild(c); head.appendChild(dot); head.appendChild(el('span', 'lbl', it.label));
-        const r = el('input'); r.type = 'range'; r.min = 0; r.max = 1; r.step = 0.01;
+        const r = el('input'); r.type = 'range'; r.min = 0; r.max = 1; r.step = 0.01; r.dataset.label = it.label.split(' — ')[0] + ' volume';
         c.addEventListener('change', () => { setPath(state, base + '.on', c.checked); w.classList.toggle('off', !c.checked); onChange(base + '.on'); });
         r.addEventListener('input', () => { setPath(state, base + '.vol', +r.value); onChange(base + '.vol'); });
         w.appendChild(head); w.appendChild(r);
         let s = null;
         if (it.insts) {
-          s = el('select', 'wave');
+          s = el('select', 'wave'); s.dataset.label = it.label.split(' — ')[0] + ' sound';
           for (const [v, l] of it.insts) { const o = el('option', null, l); o.value = v; s.appendChild(o); }
           s.addEventListener('change', () => { setPath(state, base + '.inst', s.value); onChange(base + '.inst'); });
           w.appendChild(s);

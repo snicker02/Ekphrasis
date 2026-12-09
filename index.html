@@ -4,8 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ekphrasis — music from images and video</title>
+<link rel="stylesheet" href="https://snicker02.github.io/snicker-kit.css">
+<script src="https://snicker02.github.io/snicker-kit.js"></script>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=2.0.0">
   <meta name="application-name" content="Ekphrasis">
 <script src="snicker-ui.js?v=1.0.1"></script>
 <!-- GoatCounter analytics (privacy-friendly, no cookies) -->
@@ -23,12 +25,14 @@
     <div id="readout">Loading…</div>
   </header>
   <aside id="panel"></aside>
-  <main id="stage">
-    <canvas id="view"></canvas>
-    <canvas id="viewgl"></canvas>
-    <div id="drop"><div>Drop an image or video</div></div>
-  </main>
-  <footer id="rollwrap"><canvas id="roll"></canvas></footer>
+  <div id="viewwrap">
+    <main id="stage">
+      <canvas id="view"></canvas>
+      <canvas id="viewgl"></canvas>
+      <div id="drop"><div>Drop an image or video</div></div>
+    </main>
+    <footer id="rollwrap"><canvas id="roll"></canvas></footer>
+  </div>
 </div>
 <div id="toast"></div>
 <div id="exportpanel" hidden>
@@ -44,6 +48,7 @@
 <input type="file" id="file" accept="image/*,video/*" hidden>
 <video id="vid" playsinline muted preload="auto"></video>
 <script src="https://snicker02.github.io/shared/bridge.js"></script>
-<script type="module" src="main.js"></script>
+<script type="module" src="main.js?v=2.0.0"></script>
+<script type="module" src="kit-glue.js?v=2.0.0"></script>
 </body>
 </html>
