@@ -19,7 +19,7 @@ import { SceneRenderer, cameraAt } from './scene.js';
 import { VideoStepper, resolveDuration } from './engine/videostep.js';
 import { DecodedVideo } from './engine/demux.js';
 
-export const VERSION = '2.0.0';
+export const VERSION = '2.0.1';
 const ROWS = 24;
 const VIDEO_COLS = 16;
 

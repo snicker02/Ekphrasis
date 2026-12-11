@@ -38,7 +38,7 @@ function start() {
   const credit = document.querySelector('#panel > .credit'); if (credit) secs[secs.length - 1].append(credit);
   const sections = secs.map((s, i) => { const t = s.querySelector(':scope > h3').textContent.trim(); return { id: 's' + i, title: t, icon: ICONS[t] || 'dot', el: s }; });
   const kit = window.SnickerKit.create({
-    app: 'Ekphrasis', version: '2.0.0',
+    app: 'Ekphrasis', version: '2.0.1',
     viewer: $('viewwrap'),
     sections,
     presets: false,

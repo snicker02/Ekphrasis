@@ -226,4 +226,5 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+- **2.0.1** — Survives GPU context loss: the live view's renderer rebuilds its programs and targets and re-uploads the picture when the browser restores the context (common on phones after switching apps).
 - **2.0.0** — Desktop runs on snicker-kit, the shared snicker02 control system loaded from snicker02.github.io: a section rail on the left, each panel section is a floating palette beside the view (compact scrub fields, starred settings, search), and a standard top bar (Theme, Open, Export, Undo/Redo, Random, Reset, app buttons, Shelf, Fullscreen, Help). Export saves any width × height or a size preset as PNG, JPG or WebP. Phones use the kit's docked view with tabs, which replaces the app's own phone tabs. The view and the piano roll stay together; Play, Rec and Apply sit in the top bar with the readout. Each effect and voice shows its on/off switch, amount or volume, and sound. The top bar Export saves a still of the view; video, WAV and MIDI stay in the Export section.
