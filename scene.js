@@ -218,6 +218,27 @@ export class SceneRenderer {
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     this.rendererName = String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
     this.software = /swiftshader|llvmpipe|softpipe|software|basic render|mesa offscreen/i.test(this.rendererName);
+    this._initGL();
+    this.noteData = new Float32Array(6 * 11 * 512);
+    // GPU context loss (phones reclaim it when the tab is backgrounded): stop drawing, then rebuild
+    // programs and targets at the same size and re-upload the picture on restore.
+    this.lost = false;
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this._initGL();
+      const w = this.w, h = this.h;
+      this.w = this.h = 0; this.scene = null; this.chain = null; this.hist = null;
+      if (w && h) this.resize(w, h);
+      if (this.mediaEl) this.setMedia(this.mediaEl, this.mediaW, this.mediaH, this.mediaVideo, this._maxDim);
+      this.lost = false;
+    });
+    this.mediaEl = null; this.mediaVideo = false; this.mediaW = 0; this.mediaH = 0;
+    this.w = 0; this.h = 0; this.scene = null; this.chain = null; this.hist = null; this.hcur = 0;
+    this._tmp = [0, 0];
+  }
+
+  _initGL() {
+    const gl = this.gl;
     this.compose = program(gl, VERT, COMPOSE, ['aPos']);
     this.fx = program(gl, VERT, FX_FRAG, ['aPos']);
     this.copy = program(gl, VERT, COPY, ['aPos']);
@@ -226,11 +247,7 @@ export class SceneRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     this.noteBuf = gl.createBuffer();
-    this.noteData = new Float32Array(6 * 11 * 512);
     this.media = makeTex(gl, 0, 0);
-    this.mediaEl = null; this.mediaVideo = false; this.mediaW = 0; this.mediaH = 0;
-    this.w = 0; this.h = 0; this.scene = null; this.chain = null; this.hist = null; this.hcur = 0;
-    this._tmp = [0, 0];
   }
 
   resize(w, h) {
@@ -248,7 +265,7 @@ export class SceneRenderer {
   // Still images are uploaded once (pre-scaled to `maxDim` with high-quality resampling so camera moves don't
   // shimmer); video is re-uploaded every frame in render().
   setMedia(el, w, h, isVideo, maxDim = 4096) {
-    this.mediaEl = el; this.mediaVideo = !!isVideo; this.mediaW = w; this.mediaH = h;
+    this.mediaEl = el; this.mediaVideo = !!isVideo; this.mediaW = w; this.mediaH = h; this._maxDim = maxDim;
     if (!el) return;
     if (isVideo) return;
     const lim = Math.min(this.maxTex, Math.max(256, Math.round(maxDim)));
@@ -291,6 +308,7 @@ export class SceneRenderer {
 
   // o: { t, u, scan, overlay, cols, rows, events, cam, fill, dpr, fx:{ stack:[{id,mode,amt}], master, features }, fade }
   render(o) {
+    if (this.lost) return;
     const gl = this.gl, W = this.w, H = this.h;
     const R = mediaRect(W, H, this.mediaW, this.mediaH, o.fill);
     const cam = o.cam || { z: 1, cx: 0.5, cy: 0.5 };
