@@ -1,4 +1,4 @@
-/* Ekphrasis on snicker-kit, the shared snicker02 desktop controls (loaded from the site root). Each panel section
+/* Ekphrasis on snicker-kit, the shared snicker02 desktop controls (its own copy in kit/, with the Simple / My setup / Full setups). Each panel section
    becomes a kit section (a floating palette on desktop, a tab on phones); the kit turns its sliders, toggles and lists
    into compact fields that drive the original inputs, so main.js keeps working as it is.
    MIT License, Copyright (c) 2026 Brad Stefanov (snicker02) */
@@ -37,8 +37,28 @@ function start() {
   const secs = [...document.querySelectorAll('#panel > .sec')];
   const credit = document.querySelector('#panel > .credit'); if (credit) secs[secs.length - 1].append(credit);
   const sections = secs.map((s, i) => { const t = s.querySelector(':scope > h3').textContent.trim(); return { id: 's' + i, title: t, icon: ICONS[t] || 'dot', el: s }; });
+  const pic = E.pic, B = pic.btn, on = 'On the picture', still = async (o) => { await skSave(skFit(E.frameCanvas(), o.w, o.h), o, 'ekphrasis'); };
+  const levels = {
+    simple: ['top.undo', 'top.export', 'bar.photo', 'bar.play', 'bar.music', 'bar.fx', 'bar.tune', 'bar.surprise'],
+    labels: { export: 'Save' },
+    save: () => pic.strip('save'),   // video, music or picture
+    items: [
+      { id: 'bar.photo', label: 'Photo', group: on, tip: 'A picture, a video, your camera or a sample', els: [B.photo] },
+      { id: 'bar.play', label: 'Play', group: on, tip: 'Play and stop', els: [B.play] },
+      { id: 'bar.music', label: 'Music', group: on, tip: 'Every style of music', els: [B.music] },
+      { id: 'bar.fx', label: 'Effects', group: on, tip: 'How the picture moves with the music', els: [B.fx] },
+      { id: 'bar.tune', label: 'New tune', group: on, tip: 'Another tune in the same style', els: [B.tune] },
+      { id: 'bar.surprise', label: 'Surprise me', group: on, tip: 'Other music and other effects', els: [B.surprise] },
+      { id: 'roll', label: 'Notes as they play', group: on, tip: 'The strip under the picture', els: [$('rollwrap')] },
+      { id: 'top.play', label: 'Play', group: 'Top bar', els: [$('play')] },
+      { id: 'top.rec', label: 'Record', group: 'Top bar', tip: 'Records the view and the music live', els: [$('rec')] },
+      { id: 'top.readout', label: 'Key, tempo and chord', group: 'Top bar', els: [$('readout')] }
+    ],
+    note: false,   // every style sets the instruments and more: "hidden in use" would always be on
+    onChange: () => { pic.shut(); if (window.__kit && !window.__kit.itemShown('confirmMode')) E.applyPending(); }
+  };
   const kit = window.SnickerKit.create({
-    app: 'Ekphrasis', version: '2.0.1',
+    app: 'Ekphrasis', version: '2.1.0', levels, state: E.appState,
     viewer: $('viewwrap'),
     sections,
     presets: false,
@@ -51,7 +71,7 @@ function start() {
       source: () => { const c = E.frameCanvas(); return [c.width, c.height]; },
       // a still of the view as it is now (the video, WAV and MIDI exports stay in the Export section)
       run: (o) => new Promise((res) => requestAnimationFrame(async () => {
-        try { await skSave(skFit(E.frameCanvas(), o.w, o.h), o, 'ekphrasis'); kit.toast('Saved ' + o.w + ' × ' + o.h); }
+        try { await still(o); kit.toast('Saved ' + o.w + ' × ' + o.h); }
         catch (e) { kit.toast('Export failed: ' + e.message); }
         res();
       }))
@@ -62,6 +82,7 @@ function start() {
   window.__kit = kit;
   ['play', 'rec', 'apply'].forEach((id) => kit.addTop($(id)));
   kit.addTop($('readout')).classList.add('sk-readout');
+  pic.app.savePicture = () => requestAnimationFrame(async () => { const c = E.frameCanvas(), k = Math.min(2, 2560 / Math.max(c.width, c.height)), w = Math.round(c.width * k), hh = Math.round(c.height * k); try { await still({ w, h: hh, ext: 'png', mime: 'image/png' }); kit.toast('Saved ' + w + ' × ' + hh); } catch (e) { kit.toast('Saving did not work: ' + e.message); } });
   $('topbar').hidden = true; $('app').hidden = true;
 }
 (function wait(n) { if ((window.ekphrasis && window.ekphrasis.frameCanvas) || n > 400) start(); else setTimeout(() => wait(n + 1), 25); })(0);

@@ -137,3 +137,14 @@ body.tabbed #viewwrap > #rollwrap { flex-basis: 64px; }
 .sk-legacy .btnrow, .sk-legacy .note, .sk-legacy .info, .sk-legacy .subhead, .sk-legacy .credit { grid-column: 1 / -1; }
 .sk-legacy .subhead { margin: 4px 0 0; }
 .sk-top #readout { max-width: 34vw; margin-left: 8px; }
+.sb-start { display: none; }
+body.sk-simple .sb-start { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 11; display: grid; gap: 14px; justify-items: center; padding: 20px 22px; border-radius: 16px; background: #17181cf0; border: 1px solid #2d2f36; color: #e4e5ea; font: 600 17px var(--sk-font); white-space: nowrap; }
+.sb-start div { display: flex; gap: 8px; }
+.sk .sb-start button { min-height: 42px; padding: 0 16px; border: 1px solid #2d2f36; border-radius: 10px; background: #212228; color: #e4e5ea; font: 600 14px var(--sk-font); }
+.sk .sb-start .go { background: var(--sk-accent); color: var(--sk-accent-ink); border-color: transparent; }
+.sb-t small { display: block; margin-top: 3px; font-size: 12px; font-weight: 400; opacity: .72; }
+.sb-words .sb-t { font-weight: 600; } .sb-words .sb-row { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.sb-t canvas { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; background: #000; }
+body.sk-simple #toast, body.sk-mysetup #toast { bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 40; }
+#viewwrap > #rollwrap.sk-lv-off { display: none; }
+@media (max-width: 760px) and (orientation: portrait) { .sb-words .sb-row { grid-template-columns: 1fr; } }

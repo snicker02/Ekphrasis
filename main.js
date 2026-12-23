@@ -11,15 +11,16 @@ import { Synth } from './engine/synth.js';
 import { Sequencer, scoreFromSteps, renderScore } from './engine/sequencer.js';
 import { encodeWAV, buildMIDI, pickVideoMime, download } from './engine/export.js';
 import { makeDemo, DEMO_TYPES } from './engine/demo.js';
-import { buildPanel } from './ui.js';
+import { buildPanel } from './ui.js?v=2.1.0';
 import { drawFrame, COLORS, MAX_LIFE } from './render.js';
 import { encodeMP4, mp4Supported, MemorySink, FileSink, videoBitrate } from './engine/mp4.js';
 import { FX_LIST, FX_PRESETS, emptyStack, applyPreset, activeEffects, audioFeatures } from './fx.js';
 import { SceneRenderer, cameraAt } from './scene.js';
 import { VideoStepper, resolveDuration } from './engine/videostep.js';
 import { DecodedVideo } from './engine/demux.js';
+import { OnPicture } from './ui/onpicture.js?v=2.1.0';
 
-export const VERSION = '2.0.1';
+export const VERSION = '2.1.0';
 const ROWS = 24;
 const VIDEO_COLS = 16;
 
@@ -41,6 +42,7 @@ const S = {
   camera: 'drift',
   form: 'medium', fxPreset: 'pulse', fxStack: applyPreset(emptyStack(), 'pulse'), fxAmount: 0.8,
   demoType: 'random',
+  take: 0,   // New tune: which of the tunes this picture can make
 };
 
 const $ = (id) => document.getElementById(id);
@@ -120,7 +122,7 @@ function loadFile(file) {
   if (file.type.startsWith('image/')) {
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => { stop(); releaseSource(); src.url = url; setImage(img, img.naturalWidth, img.naturalHeight, name); };
+    img.onload = () => { stop(); releaseSource(); src.url = url; S.take = 0; setImage(img, img.naturalWidth, img.naturalHeight, name); remember({ el: img, w: img.naturalWidth, h: img.naturalHeight, name }); pic.touched(); };
     img.onerror = () => { URL.revokeObjectURL(url); toast('Could not decode that image'); };
     img.src = url;
     return;
@@ -128,8 +130,12 @@ function loadFile(file) {
   toast('Unsupported file type — use an image or a video');
 }
 
+// What Undo can go back to: pictures and video files (the camera is live, so it can't)
+const sources = new Map(); let sourceN = 0;
+function remember(o) { src.id = ++sourceN; sources.set(src.id, o); if (sources.size > 12) sources.delete(sources.keys().next().value); commitSoon(); }
+
 function setImage(el, w, h, name) {
-  src.kind = 'image'; src.el = el; src.w = w; src.h = h; src.name = name; src.keyRef = null;
+  src.seed = null; src.kind = 'image'; src.el = el; src.w = w; src.h = h; src.name = name; src.keyRef = null;
   analyzeImage();
   playBtn.disabled = false;
   updateSourceInfo();
@@ -192,12 +198,13 @@ function recompose(forceGenre = false) {
   if (src.kind === 'image' && src.grid) {
     src.key = resolveKey(src.grid.g, S, genreObj());
     composer.setKey(src.key);
-    composer.seed = seedOf(src.grid.g);
+    composer.seed = seedOf(src.grid.g) + S.take * 7919 | 0;
     src.arr = buildArrangement(src.genre, S.form, 'image');
     const need = src.arr ? src.arr.uniqueBars * 16 : S.bars * 16;
     if (src.grid.cols !== need) src.grid = analyzer.analyze(src.el, src.w, src.h, { mode: S.scan, cols: need, rows: ROWS, maxDim: 400 });
     src.score = src.arr ? composeSong(composer, src.grid, S, src.arr) : composeImage(composer, src.grid, S);
   } else if (src.keyRef) {
+    composer.seed = (src.seed || 0) + S.take * 7919 | 0;
     const tempo = src.key ? src.key.tempo : null;
     src.key = resolveKey(src.keyRef, S, genreObj());
     if (tempo && seq && seq.playing) src.key.tempo = tempo; // keep tempo stable mid-play
@@ -218,7 +225,7 @@ function seekTo(v, t) {
   });
 }
 
-async function loadVideo(file, name) {
+async function loadVideo(file, name, id) {   // id: back to one that Undo remembers
   stop(); releaseSource();
   const url = URL.createObjectURL(file);
   src.url = url;
@@ -251,12 +258,14 @@ async function loadVideo(file, name) {
     await seekTo(vid, 0);
   } else gs.push(analyzer.analyze(vid, src.w, src.h, { mode: S.scan, cols: VIDEO_COLS, rows: ROWS, maxDim: 160 }).g);
   if (token !== playToken) return;
-  src.keyRef = mergeGlobals(gs);
+  src.keyRef = mergeGlobals(gs); if (!id) S.take = 0;
   src.key = null;
-  composer.seed = seedOf(src.keyRef);
+  src.seed = seedOf(src.keyRef);
   recompose();
   playBtn.disabled = false;
   updateSourceInfo();
+  if (id) src.id = id; else remember({ file, name });
+  pic.touched();
 }
 
 async function startWebcam() {
@@ -278,7 +287,7 @@ async function startWebcam() {
   analyzer.reset();
   src.keyRef = analyzer.analyze(vid, src.w, src.h, { mode: S.scan, cols: VIDEO_COLS, rows: ROWS, maxDim: 160 }).g;
   src.key = null;
-  composer.seed = 4242;
+  src.seed = 4242; src.id = 0; S.take = 0;
   recompose();
   playBtn.disabled = false;
   updateSourceInfo();
@@ -289,7 +298,8 @@ function loadDemo() {
   playToken++;
   demoSeed++;
   const d = makeDemo(S.demoType, demoSeed);
-  setImage(d.canvas, d.canvas.width, d.canvas.height, d.name);
+  S.take = 0; setImage(d.canvas, d.canvas.width, d.canvas.height, d.name);
+  remember({ el: d.canvas, w: d.canvas.width, h: d.canvas.height, name: d.name });
 }
 
 // Step providers for the sequencer.
@@ -336,7 +346,7 @@ const liveSource = {
 // ------------------------------------------------------------------ transport
 function setPlaying(on) {
   playBtn.textContent = on ? '■ Stop' : '▶ Play';
-  playBtn.classList.toggle('playing', on);
+  playBtn.classList.toggle('playing', on); pic.sync();
   if (!on && recorder && recorder.state === 'recording') stopRecording();
 }
 
@@ -680,13 +690,13 @@ const spec = [
   { type: 'buttons', items: [['open', 'Open image / video'], ['webcam', 'Webcam']] },
   { type: 'select', key: 'demoType', label: 'Demo image', options: DEMO_TYPES },
   { type: 'buttons', items: [['demo', 'New demo']] },
-  { type: 'info', id: 'srcinfo' },
+  { type: 'info', id: 'srcinfo', with: 'btn.open' },
   { sec: 'Style' },
   { type: 'select', key: 'genre', label: 'Genre', options: genreOpts },
-  { type: 'info', id: 'genreinfo' },
+  { type: 'info', id: 'genreinfo', with: 'genre' },
   { sec: 'Arrangement' },
   { type: 'select', key: 'form', label: 'Song form', options: [['loop', 'Loop (no sections)'], ['short', 'Short song'], ['medium', 'Medium song'], ['long', 'Long song']] },
-  { type: 'info', id: 'arrinfo' },
+  { type: 'info', id: 'arrinfo', with: 'form' },
   { sec: 'Scan' },
   { type: 'select', key: 'scan', label: 'Scan path', options: SCAN_MODES },
   { type: 'select', key: 'bars', label: 'Loop length', num: true, options: [[4, '4 bars'], [8, '8 bars'], [16, '16 bars'], [32, '32 bars']] },
@@ -734,9 +744,9 @@ const spec = [
   { type: 'select', key: 'exQuality', label: 'Quality', options: [['standard', 'Standard'], ['high', 'High'], ['max', 'Maximum']] },
   { type: 'check', key: 'exFade', label: 'Fade in / out' },
   { type: 'check', key: 'exDisk', label: 'Save straight to disk (no memory limit)' },
-  { type: 'info', id: 'exinfo' },
+  { type: 'info', id: 'exinfo', with: 'mp4size exFps exQuality' },
   { type: 'buttons', items: [['mp4', 'Export MP4'], ['wav', 'Render WAV'], ['midi', 'Export MIDI'], ['rec', 'Record live']] },
-  { type: 'note', text: 'Export MP4 renders offline and frame-accurately, with camera, FX and overlay, on the GPU when one is available. Video files are decoded with WebCodecs (H.264, HEVC, VP8, VP9, AV1 where the browser supports them) and fall back to stepping the player. Saving straight to disk avoids holding the file in memory. Record live captures the view in real time; use it for webcam.' },
+  { type: 'note', with: 'btn.mp4', text: 'Export MP4 renders offline and frame-accurately, with camera, FX and overlay, on the GPU when one is available. Video files are decoded with WebCodecs (H.264, HEVC, VP8, VP9, AV1 where the browser supports them) and fall back to stepping the player. Saving straight to disk avoids holding the file in memory. Record live captures the view in real time; use it for webcam.' },
 ];
 
 let irTimer = 0;
@@ -749,7 +759,7 @@ const pend = { analyze: false, recompose: false, forceGenre: false };
 let confirmMode = true;
 try { const v = localStorage.getItem('ekphrasis.confirm'); if (v !== null) confirmMode = v === '1'; } catch (_) {}
 function holdChange(what) {
-  if (!confirmMode) return false;
+  if (!confirmMode || (window.__kit && !window.__kit.itemShown('confirmMode'))) return false;   // without its switch in sight nothing waits
   if (what.analyze) pend.analyze = true;
   if (what.recompose) pend.recompose = true;
   if (what.forceGenre) pend.forceGenre = true;
@@ -770,6 +780,7 @@ function applyPending() {
 }
 
 function onChange(key) {
+  commitSoon();
   if (key.startsWith('fxStack.')) {
     // Hand edits turn the preset into "Custom".
     if (S.fxPreset !== 'custom') { S.fxPreset = 'custom'; panel.ctrls.fxPreset.value = 'custom'; }
@@ -831,6 +842,56 @@ function onButton(id, btn) {
   }
 }
 
+// ------------------------------------------------------------------ the controls on the picture (ui/onpicture.js)
+const isPlaying = () => !!(seq && seq.playing);
+// hear it from the start: picking music is asking for it
+function restart() { if (!src.kind) return; if (isPlaying()) stop(); play(); }
+let shotR = null;
+const pic = new OnPicture({
+  S, version: VERSION, toast, playing: isPlaying, toggle: togglePlay, genre: () => src.genre, live: () => src.kind === 'webcam' || !mp4Supported(), recording: () => !!recorder,
+  openFile: () => $('file').click(), webcam: () => { pic.touched(); startWebcam(); }, sample: () => { const on = isPlaying(); pic.touched(); loadDemo(); if (on) play(); },
+  setMusic(id) { S.genre = id; S.take = 0; panel.sync(); recompose(true); commitSoon(); restart(); },
+  setEffects(id) { S.fxPreset = id; onChange('fxPreset'); if (S.fxAmount < 0.4) { S.fxAmount = 0.8; panel.sync(); } },
+  newTune() {   // the same style and picture, another tune
+    S.take++; const v = S.voices, pick = (r) => { const l = MELODIC.filter((n) => n !== v[r].inst); v[r].inst = l[Math.floor(Math.random() * l.length)]; };
+    pick(Math.random() < 0.5 ? 'lead' : 'arp'); S.density = clamp(S.density + (Math.random() - 0.5) * 0.3, 0.25, 0.8); S.rhythm = clamp(S.rhythm + (Math.random() - 0.5) * 0.3, 0.2, 0.85);
+    panel.sync(); recompose(); commitSoon(); restart(); toast('A new tune');
+  },
+  surprise(genre, fx) {
+    S.genre = genre; S.take = Math.floor(Math.random() * 500); S.density = 0.4 + Math.random() * 0.3; S.rhythm = 0.4 + Math.random() * 0.3;
+    S.fxPreset = fx; applyPreset(S.fxStack, fx); S.fxAmount = 0.8; if (glv) glv.clearHistory(); panel.sync(); recompose(true); commitSoon(); restart();
+  },
+  saveVideo() { if (recorder) stopRecording(); else if (src.kind === 'webcam' || !mp4Supported()) startRecording(); else exportMp4(); },
+  saveMusic: (btn) => renderWav(btn), savePicture() {},   // (kit-glue.js has the still)
+  shot(stack) {   // the source with these effects, small
+    if (!src.kind || (src.kind !== 'image' && vid.readyState < 2)) return null;
+    try {
+      if (!shotR) { shotR = new SceneRenderer(document.createElement('canvas'), { preserve: true }); shotR.resize(480, 300); }
+      shotR.setMedia(src.el, src.w, src.h, src.kind !== 'image', 640); shotR.clearHistory();
+      const f = { kick: 0.4, snare: 0.15, hat: 0.2, bass: 0.6, lead: 0.6, pitch: 0.6, hue: 0.08, int: 0.8, kickAge: 0.18, snareAge: 0.3 };
+      const deep = stack.some((x) => x.id === 'feedback'); for (let i = deep ? 8 : 1; i > 0; i--) shotR.render({ t: 5 - i * 0.05, u: null, scan: S.scan, overlay: 'none', cols: 16, rows: ROWS, events: [], cam: { z: 1, cx: 0.5, cy: 0.5 }, fill: true, dpr: 1, fx: { stack: stack.map((x) => (x.id === 'strobe' ? { ...x, amt: x.amt * 0.3 } : x)), master: 0.9, features: f }, fade: 1 });
+      return shotR.canvas;
+    } catch (e) { console.warn('No pictures of the effects:', e.message); return null; }
+  }
+});
+
+// ------------------------------------------------------------------ undo (kept by the kit: opts.state)
+let commitT = 0;
+function commitSoon() { clearTimeout(commitT); commitT = setTimeout(() => { if (window.__kit) window.__kit.commit(); }, 300); }
+const appState = {
+  get: () => ({ S: JSON.parse(JSON.stringify(S)), genre: appliedGenre, src: src.id || 0 }),
+  set(o) {
+    Object.assign(S, JSON.parse(JSON.stringify(o.S))); appliedGenre = o.genre; vid.loop = S.loop; pend.analyze = pend.recompose = pend.forceGenre = false; updateApply(); panel.sync();
+    if (glv) glv.clearHistory();
+    const was = sources.get(o.src), on = isPlaying();
+    if (was && o.src !== src.id) {
+      if (was.file) { loadVideo(was.file, was.name, o.src); return; }
+      stop(); releaseSource(); playToken++; src.id = o.src; setImage(was.el, was.w, was.h, was.name); if (on) play(); return;
+    }
+    if (src.kind === 'image') analyzeImage(); else if (src.kind) recompose();
+  }
+};
+
 const panel = buildPanel($('panel'), spec, S, onChange, onButton);
 {
   const credit = document.createElement('p');
@@ -844,10 +905,10 @@ $('ver').textContent = 'v' + VERSION;
   const first = $('panel').querySelector('.sec');
   const row = document.createElement('label');
   row.className = 'row check';
-  row.innerHTML = '<input type="checkbox" id="confirmMode"> <span class="lbl">Confirm changes before applying</span>';
+  row.innerHTML = '<input type="checkbox" id="confirmMode" data-lv="confirmMode"> <span class="lbl">Confirm changes before applying</span>';
   first.appendChild(row);
   const note = document.createElement('p');
-  note.className = 'note';
+  note.className = 'note'; note.dataset.with = 'confirmMode';
   note.textContent = 'When on, composition settings (genre, key, harmony, rhythm, form…) wait until you press Apply or Enter. Mixer, effects and visuals stay live.';
   first.appendChild(note);
   const c = $('confirmMode');
@@ -1029,4 +1090,4 @@ loadDemo();
 requestAnimationFrame(frame);
 
 // Exposed for debugging and headless tests.
-window.ekphrasis = { frameCanvas: () => (useGL() ? viewgl : view), S, src, composer, applyGenreDefaults, get seq() { return seq; }, get synth() { return synth; }, play, stop, loadDemo, recompose, analyzeImage, currentScore, VERSION };
+window.ekphrasis = { pic, appState, applyPending, frameCanvas: () => (useGL() ? viewgl : view), S, src, composer, applyGenreDefaults, get seq() { return seq; }, get synth() { return synth; }, play, stop, loadDemo, recompose, analyzeImage, currentScore, VERSION };

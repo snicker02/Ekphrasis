@@ -16,10 +16,12 @@ function el(tag, cls, text) {
 
 export function buildPanel(root, spec, state, onChange, onButton) {
   const ctrls = {}, syncers = [];
-  let host = root;
+  let host = root, sub = null;
 
+  // data-lv, data-item, data-with: names for the kit's My setup list
   for (const it of spec) {
     if (it.sec) {
+      sub = null;
       host = el('section', 'sec');
       host.appendChild(el('h3', null, it.sec));
       root.appendChild(host);
@@ -28,6 +30,7 @@ export function buildPanel(root, spec, state, onChange, onButton) {
     switch (it.type) {
       case 'buttons': {
         const row = el('div', 'btnrow');
+        row.dataset.item = 'btn.' + it.items[0][0]; row.dataset.itemLabel = it.items.map((x) => x[1]).join(', ');
         for (const [id, label] of it.items) {
           const b = el('button', 'btn', label);
           b.dataset.id = id;
@@ -39,12 +42,12 @@ export function buildPanel(root, spec, state, onChange, onButton) {
         break;
       }
       case 'info': {
-        const d = el('div', 'info'); d.id = it.id;
+        const d = el('div', 'info'); d.id = it.id; if (it.with) d.dataset.with = it.with;
         host.appendChild(d);
         break;
       }
-      case 'note': host.appendChild(el('p', 'note', it.text)); break;
-      case 'sub': host.appendChild(el('div', 'subhead', it.text)); break;
+      case 'note': { const n = host.appendChild(el('p', 'note', it.text)); if (it.with) n.dataset.with = it.with; break; }
+      case 'sub': sub = host.appendChild(el('div', 'subhead', it.text)); sub.dataset.with = ''; break;
       case 'fxrow': {
         // One effect: [✓] Name ———slider——— 60%   (state at it.key = { on, amt })
         const w = el('div', 'row fxrow');
@@ -52,6 +55,7 @@ export function buildPanel(root, spec, state, onChange, onButton) {
         const c = el('input'); c.type = 'checkbox';
         lab.appendChild(c); lab.appendChild(el('span', null, it.label));
         const r = el('input'); r.type = 'range'; r.min = 0; r.max = 1; r.step = 0.01; r.dataset.label = it.label + ' amount';
+        c.dataset.lv = it.key + '.on'; r.dataset.lv = it.key + '.amt'; if (sub) sub.dataset.with += ` ${c.dataset.lv} ${r.dataset.lv}`;
         const val = el('span', 'val');
         c.addEventListener('change', () => { setPath(state, it.key + '.on', c.checked); w.classList.toggle('off', !c.checked); onChange(it.key + '.on'); });
         r.addEventListener('input', () => {
@@ -70,7 +74,7 @@ export function buildPanel(root, spec, state, onChange, onButton) {
       case 'select': {
         const w = el('label', 'row');
         w.appendChild(el('span', 'lbl', it.label));
-        const s = el('select');
+        const s = el('select'); s.dataset.lv = it.key;
         for (const [v, l] of it.options) { const o = el('option', null, l); o.value = String(v); s.appendChild(o); }
         s.addEventListener('change', () => { setPath(state, it.key, it.num ? +s.value : s.value); onChange(it.key); });
         w.appendChild(s); host.appendChild(w);
@@ -84,7 +88,7 @@ export function buildPanel(root, spec, state, onChange, onButton) {
         const val = el('span', 'val');
         top.appendChild(val);
         const r = el('input');
-        r.type = 'range'; r.min = it.min; r.max = it.max; r.step = it.step;
+        r.dataset.lv = it.key; r.type = 'range'; r.min = it.min; r.max = it.max; r.step = it.step;
         const fmt = it.fmt || ((v) => String(v));
         r.addEventListener('input', () => { setPath(state, it.key, +r.value); val.textContent = fmt(+r.value); onChange(it.key); });
         w.appendChild(top); w.appendChild(r); host.appendChild(w);
@@ -94,7 +98,7 @@ export function buildPanel(root, spec, state, onChange, onButton) {
       }
       case 'check': {
         const w = el('label', 'row check');
-        const c = el('input'); c.type = 'checkbox';
+        const c = el('input'); c.type = 'checkbox'; c.dataset.lv = it.key;
         c.addEventListener('change', () => { setPath(state, it.key, c.checked); onChange(it.key); });
         w.appendChild(c); w.appendChild(el('span', 'lbl', it.label)); host.appendChild(w);
         ctrls[it.key] = c;
@@ -108,13 +112,13 @@ export function buildPanel(root, spec, state, onChange, onButton) {
         const c = el('input'); c.type = 'checkbox';
         const dot = el('span', 'dot'); dot.style.background = it.color;
         head.appendChild(c); head.appendChild(dot); head.appendChild(el('span', 'lbl', it.label));
-        const r = el('input'); r.type = 'range'; r.min = 0; r.max = 1; r.step = 0.01; r.dataset.label = it.label.split(' — ')[0] + ' volume';
+        const r = el('input'); r.type = 'range'; r.min = 0; r.max = 1; r.step = 0.01; r.dataset.label = it.label.split(' — ')[0] + ' volume'; c.dataset.lv = base + '.on'; r.dataset.lv = base + '.vol';
         c.addEventListener('change', () => { setPath(state, base + '.on', c.checked); w.classList.toggle('off', !c.checked); onChange(base + '.on'); });
         r.addEventListener('input', () => { setPath(state, base + '.vol', +r.value); onChange(base + '.vol'); });
         w.appendChild(head); w.appendChild(r);
         let s = null;
         if (it.insts) {
-          s = el('select', 'wave'); s.dataset.label = it.label.split(' — ')[0] + ' sound';
+          s = el('select', 'wave'); s.dataset.label = it.label.split(' — ')[0] + ' sound'; s.dataset.lv = base + '.inst';
           for (const [v, l] of it.insts) { const o = el('option', null, l); o.value = v; s.appendChild(o); }
           s.addEventListener('change', () => { setPath(state, base + '.inst', s.value); onChange(base + '.inst'); });
           w.appendChild(s);
